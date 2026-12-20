@@ -956,6 +956,11 @@ function drawHUD() {
     tx += tw + 16;
   });
   // banner + popups + tutorial
+  if (G.bannerT > 0 || G.mult >= 3) { // dark plaque so banner/streak never fight the scene or glass panel
+    rr(W / 2 - 430, 148, 560, G.mult >= 3 ? 92 : 56, 10);
+    ctx.fillStyle = 'rgba(4,14,8,.72)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(247,236,200,.28)'; ctx.lineWidth = 1.5; ctx.stroke();
+  }
   if (G.bannerT > 0) shadowFit(G.banner, W / 2 - 60, 178, 640, 29, '#f7ecc8');
   if (G.mult >= 3) shadowFit(`🌑 DARK STREAK ×${G.mult}`, W / 2 - 60, 216, 420, 23, '#cfe3c2');
   for (const p of G.popups) {
@@ -1138,6 +1143,8 @@ function drawDead() {
   drawCracks(1);
   drawEdgeVines(1);
   shadowFit('IT FOUND YOU', W / 2, 104, W - 300, 76, '#f7ecc8', 'Grenze Gotisch', 'center', 900);
+  rr(W / 2 - 430, H - 196, 860, 86, 10); ctx.fillStyle = 'rgba(4,14,8,.78)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,179,163,.30)'; ctx.lineWidth = 1.5; ctx.stroke();
   fitWrap(G.cause || 'It found you.', W / 2, H - 168, 820, 27, '#ffb3a3', 'Patrick Hand', 'center', 400, 1.25, true);
   shadowFit(`night ${G.night} · score ${fmt(G.score)} · the vines keep what they catch`, W / 2, H - 128, 820, 21, '#cfe3c2', 'Nunito', 'center', 700);
   button(W / 2 - 310, H - 96, 300, 58, '↻ TRY THE NIGHT AGAIN', () => startNight(G.night), { fill: '#efe3c2', color: '#26331f' });
