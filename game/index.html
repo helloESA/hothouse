@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌿</text></svg>">
+<title>HOTHOUSE — your light grows the vines</title>
+<style>
+  @font-face { font-family:'Grenze Gotisch'; src:url('./fonts/grenze-gotisch-900.ttf') format('truetype'); font-weight:900; }
+  @font-face { font-family:'Patrick Hand'; src:url('./fonts/patrick-hand.ttf') format('truetype'); }
+  @font-face { font-family:'Fredoka'; src:url('./fonts/fredoka-600.woff2') format('woff2'); font-weight:600; }
+  @font-face { font-family:'Fredoka'; src:url('./fonts/fredoka-700.woff2') format('woff2'); font-weight:700; }
+  @font-face { font-family:'Nunito'; src:url('./fonts/nunito-700.woff2') format('woff2'); font-weight:700; }
+  @font-face { font-family:'Nunito'; src:url('./fonts/nunito-800.woff2') format('woff2'); font-weight:800; }
+  @font-face { font-family:'Chalk'; src:url('./fonts/chalk.ttf') format('truetype'); }
+  html, body { margin:0; height:100%; overflow:hidden; background:#020d06; }
+  #game { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:crosshair; }
+  #status { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="HOTHOUSE: a night keeper's torch grows vines that seal the gate, and something nests in what you grew"></canvas>
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
