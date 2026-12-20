@@ -130,6 +130,7 @@ function banner(text) { G.banner = text; G.bannerT = 2.6; }
 function unlockFeat(name) {
   if (save.feats.includes(name)) return;
   save.feats.push(name); persist();
+  if (G) G.featOpened = name;
   toast = { text: `🏆 FEAT OPENED — ${name}`, t: 0 };
   sfx.feat();
 }
@@ -379,10 +380,46 @@ function text(str, x, y, size, color, font = 'Fredoka', align = 'left', weight =
   ctx.fillStyle = color; ctx.fillText(str, x, y);
 }
 function shadowText(str, x, y, size, color, font = 'Fredoka', align = 'center', weight = 700) {
+  // flat text: one soft offset only, never a thick outline
   ctx.font = `${weight} ${size}px ${font}, sans-serif`;
   ctx.textAlign = align; ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fillText(str, x + 2, y + 3);
+  ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillText(str, x + 1, y + 2);
   ctx.fillStyle = color; ctx.fillText(str, x, y);
+}
+// Flexible font size (Esa's display rule): measure with the real font and
+// shrink until the text fits its box with padding — never fixed-and-clipped.
+function measureW(str, size, font = 'Fredoka', weight = 700) {
+  ctx.font = `${weight} ${size}px ${font}, sans-serif`;
+  return ctx.measureText(str).width;
+}
+function fitSize(str, maxW, size, font = 'Fredoka', weight = 700, min = 10) {
+  let sz = size;
+  while (sz > min && measureW(str, sz, font, weight) > maxW) sz -= 1;
+  return sz;
+}
+function textFit(str, x, y, maxW, size, color, font = 'Fredoka', align = 'left', weight = 700, min = 10) {
+  text(str, x, y, fitSize(str, maxW, size, font, weight, min), color, font, align, weight);
+}
+function shadowFit(str, x, y, maxW, size, color, font = 'Fredoka', align = 'center', weight = 700, min = 10) {
+  shadowText(str, x, y, fitSize(str, maxW, size, font, weight, min), color, font, align, weight);
+}
+// Wrap to the box first; if a single word still overflows, shrink the size.
+function fitWrap(str, x, y, maxW, size, color, font = 'Nunito', align = 'center', weight = 700, lineH = 1.25, shadow = false) {
+  let sz = size, lines = [];
+  const wrap = () => {
+    lines = []; let line = '';
+    for (const word of str.split(' ')) {
+      const trial = line ? line + ' ' + word : word;
+      if (measureW(trial, sz, font, weight) > maxW && line) { lines.push(line); line = word; }
+      else line = trial;
+    }
+    if (line) lines.push(line);
+  };
+  wrap();
+  while (sz > 10 && lines.some(l => measureW(l, sz, font, weight) > maxW)) { sz -= 1; wrap(); }
+  const lh = sz * lineH, y0 = y - (lines.length - 1) * lh / 2;
+  lines.forEach((l, i) => (shadow ? shadowText : text)(l, x, y0 + i * lh, sz, color, font, align, weight));
+  return lines.length * lh;
 }
 function ellipse(x, y, rx, ry, color) { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill(); }
 function button(x, y, w, h, label, fn, opts = {}) {
@@ -392,7 +429,7 @@ function button(x, y, w, h, label, fn, opts = {}) {
   ctx.fillStyle = opts.fill || (hov ? '#efe3c2' : 'rgba(10,32,18,.88)');
   ctx.fill();
   ctx.strokeStyle = opts.stroke || '#7fb08a'; ctx.lineWidth = 2; ctx.stroke();
-  text(label, x + w / 2, y + h / 2 + 1, opts.size || 21, opts.color || (hov ? '#26331f' : '#e6efdc'), 'Fredoka', 'center', 700);
+  textFit(label, x + w / 2, y + h / 2 + 1, w - 28, opts.size || 21, opts.color || (hov ? '#26331f' : '#e6efdc'), 'Fredoka', 'center', 700);
 }
 function vineStroke(points, width, color) {
   ctx.beginPath(); ctx.moveTo(points[0][0], points[0][1]);
@@ -488,7 +525,7 @@ function drawBed(b) {
   for (let i = 0; i < 26; i++) { const sx = x - w / 2 + 14 + rng() * (w - 8), sy = y - 4 - rng() * 24; ctx.beginPath(); ctx.arc(sx + (y - sy) * 0.9, sy, 1.8, 0, Math.PI * 2); ctx.fill(); }
   if (b.water) { ctx.fillStyle = 'rgba(90,160,190,.28)'; ctx.beginPath(); ctx.moveTo(x - w / 2 + 8, y - 3); ctx.lineTo(x - w / 2 + 40, y - 28); ctx.lineTo(x + w / 2 + 28, y - 28); ctx.lineTo(x + w / 2 - 6, y - 3); ctx.closePath(); ctx.fill(); }
   // layered plants: stems + pointed leaves, taller/denser per growth stage
-  const hues = [['#2e7d46', '#46a35e', '#7ed491'], ['#7a4a86', '#a86bb5', '#e8b4c8'], ['#4a7a52', '#6fae6a', '#cfe8a8'], ['#8a3a3a', '#c25e4a', '#ffb3a3']];
+  const hues = [['#2e7d46', '#3f8a54', '#6fae7d'], ['#4a4258', '#635a73', '#9a8fa8'], ['#4a7a52', '#5f9463', '#a8c48f'], ['#5e3a36', '#7d5049', '#b08a7d']];
   const pal = hues[b.species % 4];
   const stalks = 7 + stage * 3;
   const sorted = [];
@@ -521,7 +558,7 @@ function drawBed(b) {
         ctx.restore();
       } else {
         for (let pt = 0; pt < 5; pt++) ellipse(tx + Math.cos(pt * 1.257) * 9, ty + Math.sin(pt * 1.257) * 9, 8, 8, pal[2]);
-        ellipse(tx, ty, 6, 6, '#ffe9a3');
+        ellipse(tx, ty, 6, 6, '#d8c690');
       }
     }
   }
@@ -534,15 +571,14 @@ function drawBed(b) {
   // species tag hanging on the front wall, measured so it never collides
   const found = save.codex.includes(b.species);
   const label = found ? SPECIES[b.species][1] : '???';
-  ctx.font = '800 15px Nunito, sans-serif';
-  const tw = Math.min(196, ctx.measureText(label).width + 44);
+  const tw = Math.min(196, measureW(label, 15, 'Nunito', 800) + 46);
   ctx.save(); ctx.translate(x - w / 2 + 10, y + 9); ctx.rotate(-0.03);
   ctx.strokeStyle = 'rgba(20,14,6,.8)'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(10, -8); ctx.lineTo(16, 2); ctx.stroke();
   rr(0, 0, tw, 25, 3); ctx.fillStyle = found ? '#efe3c2' : 'rgba(150,138,104,.95)'; ctx.fill();
   ctx.strokeStyle = 'rgba(90,70,40,.7)'; ctx.lineWidth = 1.6; ctx.stroke();
   text(SPECIES[b.species][0], 17, 14, 16, '#2c2413', 'Nunito', 'center', 800);
-  text(label, 32, 14, 15, '#2c2413', 'Nunito', 'left', 800);
+  textFit(label, 32, 14, tw - 40, 15, '#2c2413', 'Nunito', 'left', 800);
   ctx.restore();
   if (b.needWater && !b.water) {
     const bob = Math.sin(tGlobal * 3 + b.seed * 9) * 5;
@@ -558,7 +594,9 @@ function drawDoor() {
   ctx.fillStyle = G.gateOpen ? 'rgba(255,233,163,.5)' : 'rgba(255,233,163,.16)';
   rr(x - 28, y - 78, 56, 76, 5); ctx.fill();
   ellipse(x - 26, y + 18, 7, 7, '#c9a24d');
-  shadowText(G.gateOpen ? 'EXIT' : 'LOCKED', x, y - 122, 22, G.gateOpen ? '#ffe9a3' : '#c9b98d');
+  rr(x - 34, y - 92, 68, 26, 4); ctx.fillStyle = 'rgba(22,15,6,.92)'; ctx.fill();
+  ctx.strokeStyle = '#a9853d'; ctx.lineWidth = 1.8; ctx.stroke();
+  textFit(G.gateOpen ? 'EXIT' : 'LOCKED', x, y - 78, 60, 17, G.gateOpen ? '#ffe9a3' : '#c9b98d', 'Fredoka', 'center', 700);
   // vines sealing the door, proportional to doorVine
   const v = G.doorVine;
   if (v > 0.03) {
@@ -639,13 +677,17 @@ function drawThing() {
   ctx.fillStyle = '#e8e4d2';
   for (let i = 0; i < 7; i++) { const tx = hx - 17 + i * 5.7; ctx.beginPath(); ctx.moveTo(tx, hy + 22); ctx.lineTo(tx + 2.6, hy + 22 + 13 + (i % 2) * 5); ctx.lineTo(tx + 5.2, hy + 22); ctx.closePath(); ctx.fill(); }
   for (let i = 0; i < 6; i++) { const tx = hx - 14 + i * 5.7; ctx.beginPath(); ctx.moveTo(tx, hy + 40 + jaw * 0.7); ctx.lineTo(tx + 2.6, hy + 40 + jaw * 0.7 - 10); ctx.lineTo(tx + 5.2, hy + 40 + jaw * 0.7); ctx.closePath(); ctx.fill(); }
-  // carnivore leaves half-covering its base — it nests IN the bed
+  // root tendrils gripping the bed — broken, gapped, never a leaf skirt
+  ctx.strokeStyle = '#0d2a17'; ctx.lineCap = 'round';
   for (const dir of [-1, 1]) {
-    ctx.save(); ctx.translate(th.x + dir * 52, th.y + 82); ctx.rotate(dir * 0.5);
-    ctx.beginPath(); ctx.ellipse(0, 0, 58, 27, 0, 0, Math.PI * 2); ctx.fillStyle = dir < 0 ? '#265e38' : '#1d4d2a'; ctx.fill();
-    ctx.strokeStyle = 'rgba(6,24,12,.7)'; ctx.lineWidth = 2; ctx.stroke();
-    ctx.restore();
-    leaf(th.x + dir * 74, th.y + 58, 22, dir * 1.1, '#35784a');
+    for (let rI = 0; rI < 4; rI++) {
+      ctx.lineWidth = 7 - rI;
+      ctx.beginPath(); ctx.moveTo(th.x + dir * (16 + rI * 7), th.y + 62 + rI * 7);
+      ctx.quadraticCurveTo(th.x + dir * (58 + rI * 13), th.y + 84 + rI * 4, th.x + dir * (84 + rI * 16), th.y + 96 - rI * 3);
+      ctx.stroke();
+    }
+    leaf(th.x + dir * 88, th.y + 74, 15, dir * 1.2, '#1d4d2a');
+    leaf(th.x + dir * 64, th.y + 96, 12, dir * 0.4, '#265e38');
   }
   ctx.restore();
 }
@@ -831,20 +873,20 @@ function drawHUD() {
   rr(0, 0, 392, 138, 6); ctx.fillStyle = 'rgba(22,36,27,.94)'; ctx.fill();
   ctx.strokeStyle = '#4a3820'; ctx.lineWidth = 6; ctx.stroke();
   clawScratches(0, 0, 392, 138, 3);
-  text(`🌙 NIGHT ${G.night} — ${G.wing.name}`, 18, 26, 22, '#f2ecd8', 'Patrick Hand', 'left', 400);
-  text(G.watered >= G.need ? '✓ watered — now GET OUT' : `💧 water the marked beds ${G.watered}/${G.need} [hold E]`, 18, 58, 22, '#d8e6c8', 'Patrick Hand', 'left', 400);
+  textFit(`🌙 NIGHT ${G.night} — ${G.wing.name}`, 18, 26, 356, 22, '#f2ecd8', 'Patrick Hand', 'left', 400);
+  textFit(G.watered >= G.need ? '✓ watered — now GET OUT' : `💧 water the marked beds ${G.watered}/${G.need} [hold E]`, 18, 58, 356, 22, '#d8e6c8', 'Patrick Hand', 'left', 400);
   const knows = G.exposure > 0.45 || G.warnState === 'waking' || G.night >= 4;
   if (knows) {
-    text("don't let it see you", 18, 90, 22, 'rgba(200,205,190,.55)', 'Patrick Hand', 'left', 400);
+    textFit("don't let it see you", 18, 90, 218, 22, 'rgba(200,205,190,.55)', 'Patrick Hand', 'left', 400);
     ctx.strokeStyle = 'rgba(216,74,58,.85)'; ctx.lineWidth = 2.4;
     ctx.beginPath(); ctx.moveTo(16, 90); ctx.lineTo(238, 84); ctx.stroke();
     ctx.save(); ctx.translate(248, 92); ctx.rotate(-0.06);
-    text('it already did', 0, 0, 25, '#ff9d8a', 'Chalk', 'left', 400);
+    textFit('it already did', 0, 0, 128, 25, '#ff9d8a', 'Chalk', 'left', 400);
     ctx.restore();
   } else {
-    text("don't let it see you", 18, 90, 22, '#d8e6c8', 'Patrick Hand', 'left', 400);
+    textFit("don't let it see you", 18, 90, 356, 22, '#d8e6c8', 'Patrick Hand', 'left', 400);
   }
-  text(`⭐ ${fmt(G.score)}   🌑 streak ×${G.mult}`, 18, 120, 22, '#ffe9a3', 'Patrick Hand', 'left', 400);
+  textFit(`⭐ ${fmt(G.score)}   🌑 streak ×${G.mult}`, 18, 120, 356, 22, '#ffe9a3', 'Patrick Hand', 'left', 400);
   ctx.restore();
   // cracked wall clock: gate timer, second hand trembles / slips backward
   const cx = W - 94, cy = 94, cr = 70;
@@ -854,9 +896,9 @@ function drawHUD() {
   ctx.strokeStyle = 'rgba(60,45,25,.65)'; ctx.lineWidth = 1.6;
   ctx.beginPath(); ctx.moveTo(cx - 30, cy - 52); ctx.lineTo(cx - 8, cy - 18); ctx.lineTo(cx - 22, cy + 8); ctx.lineTo(cx + 4, cy + 44); ctx.stroke();
   const mm = Math.floor(Math.max(0, G.timer) / 60), ss = Math.floor(Math.max(0, G.timer) % 60);
-  text('GATE LOCKS', cx, cy - 30, 15, '#5a4632', 'Nunito', 'center', 800);
-  text(`${mm}:${String(ss).padStart(2, '0')}`, cx, cy + 2, 40, G.timer < 60 ? '#b30f22' : '#2c2413', 'Fredoka', 'center', 700);
-  text('Mother Thorn', cx, cy + 36, 17, '#5a4632', 'Patrick Hand', 'center', 400);
+  textFit('GATE LOCKS', cx, cy - 30, 104, 15, '#5a4632', 'Nunito', 'center', 800);
+  textFit(`${mm}:${String(ss).padStart(2, '0')}`, cx, cy + 2, 112, 40, G.timer < 60 ? '#b30f22' : '#2c2413', 'Fredoka', 'center', 700);
+  textFit('Mother Thorn', cx, cy + 36, 104, 17, '#5a4632', 'Patrick Hand', 'center', 400);
   const tremble = Math.sin(tGlobal * 31) * (0.05 + haunted * 0.12) + (Math.sin(tGlobal * 0.7) > 0.93 ? -0.5 : 0);
   const sa = (ss / 60) * Math.PI * 2 - Math.PI / 2 + tremble;
   ctx.strokeStyle = '#b30f22'; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
@@ -870,24 +912,24 @@ function drawHUD() {
   ctx.fillStyle = fog; ctx.fill();
   ctx.strokeStyle = 'rgba(196,220,200,.6)'; ctx.lineWidth = 2; ctx.stroke();
   handprint(px + pw - 40, py + 62, 0.8, 0.32 + haunted * 0.3);
-  shadowText(`👁️ IT IS ${td.toFixed(1)} m AWAY`, px + 16, py + 29, 27, '#ffffff', 'Fredoka', 'left');
+  shadowFit(`👁️ IT IS ${td.toFixed(1)} m AWAY`, px + 16, py + 29, pw - 96, 27, '#ffffff', 'Fredoka', 'left');
   const stateLine = G.warnState === 'waking' ? `⚠️ WAKING IN ${Math.max(0, G.warn).toFixed(1)}s!`
     : td < 3.2 ? "IT KNOWS YOU'RE HERE" : G.exposure > 0.25 ? 'leaves trembling…' : 'something nests in the vines';
-  shadowText(stateLine, px + 16, py + 63, 22, G.warnState === 'waking' || td < 3.2 ? '#ffb3a3' : '#ffe9a3', 'Nunito', 'left', 800);
+  shadowFit(stateLine, px + 16, py + 63, pw - 96, 22, G.warnState === 'waking' || td < 3.2 ? '#ffb3a3' : '#ffe9a3', 'Nunito', 'left', 800);
   rr(px + 16, py + 82, pw - 110, 13, 6); ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fill();
   rr(px + 16, py + 82, (pw - 110) * clamp(G.warnState === 'waking' ? 1 - G.warn / 1.8 : G.exposure, 0, 1), 13, 6);
   ctx.fillStyle = '#d84a3a'; ctx.fill();
   // prediction chalk warning + decision
   const sealIn = G.vineRate > 0 ? (1 - G.doorVine) / G.vineRate : Infinity;
   if (G.doorVine > 0.35 || G.warnState === 'waking') {
-    ctx.save(); ctx.translate(22, H - 158); ctx.rotate(0.012);
-    rr(0, 0, 470, 84, 6); ctx.fillStyle = 'rgba(34,20,16,.94)'; ctx.fill();
+    ctx.save(); ctx.translate(18, H - 152); ctx.rotate(0.012);
+    rr(0, 0, 388, 80, 6); ctx.fillStyle = 'rgba(34,20,16,.94)'; ctx.fill();
     ctx.strokeStyle = '#4a3820'; ctx.lineWidth = 5; ctx.stroke();
-    clawScratches(0, 0, 470, 84, 2);
+    clawScratches(0, 0, 388, 80, 2);
     const line1 = G.doorVine >= 0.98 ? '🌿 THE GATE IS SEALED BY YOUR VINES'
       : sealIn < 90 ? `🌿 vine seals the door in ${sealIn.toFixed(1)}s` : '🌿 your vines are reaching for the door';
-    text(line1, 16, 27, 24, '#ff9d8a', 'Patrick Hand', 'left', 400);
-    text('[1] prune −1 shears    [2] go dark, it comes closer', 16, 60, 21, '#f0d9c8', 'Patrick Hand', 'left', 400);
+    textFit(line1, 16, 25, 356, 24, '#ff9d8a', 'Patrick Hand', 'left', 400);
+    textFit('[1] prune −1 shears   [2] go dark, it comes closer', 16, 57, 356, 21, '#f0d9c8', 'Patrick Hand', 'left', 400);
     ctx.restore();
   }
   // wilted plant-tag resource row
@@ -897,9 +939,10 @@ function drawHUD() {
   tags.push({ label: `✂️ ×${G.shears}` });
   tags.push({ hearts: true });
   tags.push({ label: `🌡️ ${28 + G.night}°C · 🌱 ${save.codex.length}/12` });
-  let tx = W / 2 - 330;
+  const widths = tags.map(tag => tag.hearts ? 150 : Math.ceil(measureW(tag.label, tag.big ? 31 : 24, 'Patrick Hand', 400)) + 44);
+  let tx = W / 2 - (widths.reduce((a, b) => a + b, 0) + 16 * (tags.length - 1)) / 2;
   tags.forEach((tag, i) => {
-    const tw = tag.hearts ? 150 : tag.big ? 150 : 190;
+    const tw = widths[i];
     ctx.save(); ctx.translate(tx + tw / 2, H - 44); ctx.rotate((i % 2 ? 1 : -1) * (0.02 + haunted * 0.035)); // wilting droop
     rr(-tw / 2, -27, tw, 54, 4);
     ctx.fillStyle = tag.dim ? 'rgba(150,132,96,.92)' : '#efe3c2'; ctx.fill();
@@ -908,23 +951,23 @@ function drawHUD() {
     ellipse(-tw / 2 + 18, 18, 20, 8, ctx.fillStyle); ellipse(tw / 2 - 14, 20, 15, 7, ctx.fillStyle);
     ctx.strokeStyle = 'rgba(90,70,40,.6)'; ctx.lineWidth = 2; ctx.stroke();
     if (tag.hearts) for (let hIdx = 0; hIdx < 4; hIdx++) crackedHeart(-52 + hIdx * 35, 1, 1.05, hIdx < G.health);
-    else text(tag.label, 0, 2, tag.big ? 31 : 24, '#2c2413', 'Patrick Hand', 'center', 400);
+    else textFit(tag.label, 0, 2, tw - 28, tag.big ? 31 : 24, '#2c2413', 'Patrick Hand', 'center', 400);
     ctx.restore();
     tx += tw + 16;
   });
   // banner + popups + tutorial
-  if (G.bannerT > 0) shadowText(G.banner, W / 2 - 60, 178, 29, '#f7ecc8');
-  if (G.mult >= 3) shadowText(`🌑 DARK STREAK ×${G.mult}`, W / 2 - 60, 216, 23, '#cfe3c2');
+  if (G.bannerT > 0) shadowFit(G.banner, W / 2 - 60, 178, 640, 29, '#f7ecc8');
+  if (G.mult >= 3) shadowFit(`🌑 DARK STREAK ×${G.mult}`, W / 2 - 60, 216, 420, 23, '#cfe3c2');
   for (const p of G.popups) {
     ctx.save(); ctx.globalAlpha = clamp(1.6 - p.t, 0, 1);
-    shadowText(p.text, p.x, p.y, 27, '#ffe9a3');
+    shadowFit(p.text, p.x, p.y, 380, 27, '#ffe9a3');
     ctx.restore();
   }
   if (G.tutorial < 3) {
     const tips = ['WASD move · mouse aims your torch — light grows vines', '💧 hold E at a marked bed to water it', 'F / [1] prune vines · Shift / [2] go dark when it wakes'];
     rr(W / 2 - 330, H - 128, 660, 44, 8); ctx.fillStyle = 'rgba(6,20,11,.85)'; ctx.fill();
     ctx.strokeStyle = '#7fb08a'; ctx.lineWidth = 2; ctx.stroke();
-    text(tips[G.tutorial], W / 2, H - 105, 21, '#e6efdc', 'Nunito', 'center', 800);
+    textFit(tips[G.tutorial], W / 2, H - 105, 628, 21, '#e6efdc', 'Nunito', 'center', 800);
   }
 }
 function drawPlay() {
@@ -963,15 +1006,18 @@ function drawPlay() {
 
 // ---- screens ----
 function logo(x, y, size) {
-  // vine + eye ornament beside the wordmark (title/menu/debrief only)
+  // vine + eye ornament beside the wordmark (title/menu/debrief only);
+  // wordmark size flexes to its box, ornaments sit off the measured width
+  const sz = fitSize('HOTHOUSE', W - 260, size, 'Grenze Gotisch', 900);
+  const half = measureW('HOTHOUSE', sz, 'Grenze Gotisch', 900) / 2;
   ctx.save(); ctx.translate(x, y);
-  vineStroke([[-size * 3.4, size * 0.28], [-size * 3.15, -size * 0.32], [-size * 2.8, size * 0.1]], 6, '#3f9e57');
-  leaf(-size * 3.2, -size * 0.2, size * 0.22, -0.7, '#46a35e');
-  leaf(-size * 2.95, size * 0.22, size * 0.2, 0.6, '#2e7d46');
-  shadowText('HOTHOUSE', 0, 0, size, '#f7ecc8', 'Grenze Gotisch', 'center', 900);
-  ellipse(size * 3.05, -size * 0.05, size * 0.3, size * 0.19, '#e8e4d2');
-  ellipse(size * 3.05, -size * 0.05, size * 0.13, size * 0.13, '#101820');
-  ellipse(size * 3.05, -size * 0.05, size * 0.055, size * 0.055, '#ffdf6b');
+  vineStroke([[-half - sz * 0.62, sz * 0.28], [-half - sz * 0.38, -sz * 0.32], [-half - sz * 0.08, sz * 0.1]], 6, '#3f9e57');
+  leaf(-half - sz * 0.42, -sz * 0.2, sz * 0.22, -0.7, '#46a35e');
+  leaf(-half - sz * 0.16, sz * 0.22, sz * 0.2, 0.6, '#2e7d46');
+  shadowText('HOTHOUSE', 0, 0, sz, '#f7ecc8', 'Grenze Gotisch', 'center', 900);
+  ellipse(half + sz * 0.42, -sz * 0.05, sz * 0.3, sz * 0.19, '#e8e4d2');
+  ellipse(half + sz * 0.42, -sz * 0.05, sz * 0.13, sz * 0.13, '#101820');
+  ellipse(half + sz * 0.42, -sz * 0.05, sz * 0.055, sz * 0.055, '#ffdf6b');
   ctx.restore();
 }
 function drawTitle() {
@@ -982,8 +1028,8 @@ function drawTitle() {
   G.px = 300; G.py = 612; G.aim = -0.3; drawKeeper(); drawCone(); drawDarkness();
   drawEdgeVines(0.45);
   logo(W / 2, 128, 92);
-  shadowText('YOUR LIGHT GROWS THE VINES — AND SOMETHING NESTS IN WHAT YOU GREW', W / 2, 196, 22, '#cfe3c2', 'Nunito', 'center', 800);
-  shadowText('6 WINGS · 36 BEDS · 12 SPECIES · 6 NIGHTS · 1 THING IN THE VINES', W / 2, 232, 23, '#ffe9a3');
+  shadowFit('YOUR LIGHT GROWS THE VINES — AND SOMETHING NESTS IN WHAT YOU GREW', W / 2, 196, W - 180, 22, '#cfe3c2', 'Nunito', 'center', 800);
+  shadowFit('6 WINGS · 36 BEDS · 12 SPECIES · 6 NIGHTS · 1 THING IN THE VINES', W / 2, 232, W - 260, 23, '#ffe9a3');
   const next = Math.min(save.unlocked, 6);
   button(W / 2 - 300, 292, 600, 64, `▶  NIGHT ${next} — ${WINGS[next - 1].name}`, () => startNight(next), { fill: '#efe3c2', color: '#26331f', size: 27 });
   button(W / 2 - 300, 372, 190, 56, '🗺️ WINGS', () => screen = 'map');
@@ -991,15 +1037,15 @@ function drawTitle() {
   button(W / 2 + 110, 372, 190, 56, `🏆 FEATS ${save.feats.length}/24`, () => screen = 'codex');
   rr(W / 2 - 430, 456, 860, 118, 10); ctx.fillStyle = 'rgba(6,20,11,.86)'; ctx.fill();
   ctx.strokeStyle = '#7fb08a'; ctx.lineWidth = 2; ctx.stroke();
-  text('WASD move · mouse aims the torch · hold E to water · F prune · Shift / right-click go dark', W / 2, 492, 21, '#e6efdc', 'Nunito', 'center', 800);
-  text('Water the marked beds, then escape before Mother Thorn locks the gate in 6:00.', W / 2, 526, 21, '#cfe3c2', 'Nunito', 'center', 700);
-  text('Your light grows vines over the door. It also wakes what nests in them. 🎧 headphones on.', W / 2, 556, 21, '#ffb3a3', 'Nunito', 'center', 800);
-  if (save.totalScore > 0) shadowText(`total score ${fmt(save.totalScore)}`, W / 2, 618, 20, '#9dbb96', 'Nunito', 'center', 700);
+  textFit('WASD move · mouse aims the torch · hold E to water · F prune · Shift / right-click go dark', W / 2, 492, 820, 21, '#e6efdc', 'Nunito', 'center', 800);
+  textFit('Water the marked beds, then escape before Mother Thorn locks the gate in 6:00.', W / 2, 526, 820, 21, '#cfe3c2', 'Nunito', 'center', 700);
+  textFit('Your light grows vines over the door. It also wakes what nests in them. 🎧 headphones on.', W / 2, 556, 820, 21, '#ffb3a3', 'Nunito', 'center', 800);
+  if (save.totalScore > 0) shadowFit(`total score ${fmt(save.totalScore)}`, W / 2, 618, 420, 20, '#9dbb96', 'Nunito', 'center', 700);
 }
 function drawMap() {
   drawGreenhouse(); drawDarkness(); drawEdgeVines(0.3);
   logo(W / 2, 74, 54);
-  shadowText('THE SIX WINGS — SIX NIGHTS BEFORE THE GATE LOCKS FOR GOOD', W / 2, 126, 21, '#cfe3c2', 'Nunito', 'center', 800);
+  shadowFit('THE SIX WINGS — SIX NIGHTS BEFORE THE GATE LOCKS FOR GOOD', W / 2, 126, W - 220, 21, '#cfe3c2', 'Nunito', 'center', 800);
   WINGS.forEach((w, i) => {
     const n = i + 1, x = 86 + (i % 3) * 336, y = 168 + Math.floor(i / 3) * 196;
     const locked = n > save.unlocked, done = !!save.grades[n];
@@ -1007,19 +1053,19 @@ function drawMap() {
     ctx.fillStyle = locked ? 'rgba(16,34,22,.92)' : done ? 'rgba(239,227,194,.95)' : 'rgba(122,29,29,.92)';
     ctx.fill(); ctx.strokeStyle = n === 6 ? '#c9a24d' : '#7fb08a'; ctx.lineWidth = 3; ctx.stroke();
     const ink = done ? '#26331f' : locked ? '#9dbb96' : '#ffe2e2';
-    text(`${w.icon} NIGHT ${n}`, x + 22, y + 36, 21, ink, 'Nunito', 'left', 800);
-    text(w.name, x + 22, y + 74, 30, ink, 'Fredoka', 'left', 700);
-    text(locked ? '🔒 locked' : w.obstacle, x + 22, y + 112, 20, ink, 'Nunito', 'left', 700);
-    text(done ? `grade ${save.grades[n]} · replay` : locked ? 'escape the night before' : '▶ enter tonight', x + 22, y + 142, 20, ink, 'Patrick Hand', 'left', 400);
+    textFit(`${w.icon} NIGHT ${n}`, x + 22, y + 36, 264, 21, ink, 'Nunito', 'left', 800);
+    textFit(w.name, x + 22, y + 74, 264, 30, ink, 'Fredoka', 'left', 700);
+    textFit(locked ? '🔒 locked' : w.obstacle, x + 22, y + 112, 264, 20, ink, 'Nunito', 'left', 700);
+    textFit(done ? `grade ${save.grades[n]} · replay` : locked ? 'escape the night before' : '▶ enter tonight', x + 22, y + 142, 264, 20, ink, 'Patrick Hand', 'left', 400);
     if (!locked) buttons.push({ x, y, w: 308, h: 168, fn: () => startNight(n) });
   });
   button(86, 584, 220, 56, '← TITLE', () => screen = 'title');
-  shadowText('Obstacle changes every wing — the route home changes because of your own vines.', W / 2 + 110, 612, 20, '#cfe3c2', 'Nunito', 'center', 700);
+  fitWrap('Obstacle changes every wing — the route home changes because of your own vines.', 696, 612, 680, 20, '#cfe3c2', 'Nunito', 'center', 700, 1.3, true);
 }
 function drawCodex() {
   drawGreenhouse(); drawDarkness(); drawEdgeVines(0.3);
   logo(W / 2, 66, 48);
-  shadowText(`CODEX — 12 SPECIES × 3 GROWTH STAGES · FOUND ${save.codex.length}/12`, W / 2, 116, 22, '#ffe9a3');
+  shadowFit(`CODEX — 12 SPECIES × 3 GROWTH STAGES · FOUND ${save.codex.length}/12`, W / 2, 116, W - 220, 22, '#ffe9a3');
   SPECIES.forEach(([icon, name], i) => {
     const x = 86 + (i % 6) * 168, y = 148 + Math.floor(i / 6) * 168;
     const found = save.codex.includes(i);
@@ -1027,22 +1073,26 @@ function drawCodex() {
     ctx.fillStyle = found ? 'rgba(239,227,194,.95)' : 'rgba(16,34,22,.92)'; ctx.fill();
     ctx.strokeStyle = '#7fb08a'; ctx.lineWidth = 2; ctx.stroke();
     text(found ? icon : '❔', x + 76, y + 52, 52, '#fff', 'Fredoka', 'center', 700);
-    text(found ? name : 'not yet seen', x + 76, y + 104, 18, found ? '#26331f' : '#9dbb96', 'Nunito', 'center', 800);
-    text(found ? '🌱 🌿 🌳 stages' : 'light it to learn', x + 76, y + 130, 16, found ? '#5a4632' : '#7d9b84', 'Nunito', 'center', 700);
+    textFit(found ? name : 'not yet seen', x + 76, y + 104, 136, 18, found ? '#26331f' : '#9dbb96', 'Nunito', 'center', 800);
+    textFit(found ? '🌱 🌿 🌳 stages' : 'light it to learn', x + 76, y + 130, 136, 16, found ? '#5a4632' : '#7d9b84', 'Nunito', 'center', 700);
   });
-  shadowText(`🏆 FEATS ${save.feats.length}/24`, 86, 516, 24, '#f7ecc8', 'Fredoka', 'left');
+  shadowFit(`🏆 FEATS ${save.feats.length}/24`, 86, 516, 360, 24, '#f7ecc8', 'Fredoka', 'left');
   FEATS.forEach(([name], i) => {
     const x = 86 + (i % 4) * 252, y = 552 + Math.floor(i / 4) * 30;
     const got = save.feats.includes(name);
-    text(`${got ? '✓' : '○'} ${name}`, x, y, 18, got ? '#9be7ab' : 'rgba(157,187,150,.75)', 'Nunito', 'left', 700);
+    textFit(`${got ? '✓' : '○'} ${name}`, x, y, 238, 18, got ? '#9be7ab' : 'rgba(157,187,150,.75)', 'Nunito', 'left', 700);
   });
   button(W - 306, 640, 220, 54, '← TITLE', () => screen = 'title');
 }
 function drawDebrief() {
   drawGreenhouse(); drawDarkness(); drawEdgeVines(0.35);
   logo(W / 2, 78, 52);
-  shadowText(`NIGHT ${G.night} — YOU GOT OUT`, W / 2 - 90, 152, 40, '#f7ecc8', 'Grenze Gotisch', 'center', 900);
-  shadowText(G.grade, W / 2 + 330, 150, 84, '#ffe9a3', 'Grenze Gotisch', 'center', 900);
+  shadowFit(`NIGHT ${G.night} — YOU GOT OUT`, W / 2 - 80, 152, 560, 40, '#f7ecc8', 'Grenze Gotisch', 'center', 900);
+  // grade badge: labelled plaque, letter smaller than the heading line
+  rr(W / 2 + 268, 104, 112, 92, 12); ctx.fillStyle = 'rgba(239,227,194,.96)'; ctx.fill();
+  ctx.strokeStyle = '#a9853d'; ctx.lineWidth = 3; ctx.stroke();
+  textFit('GRADE', W / 2 + 324, 126, 92, 16, '#5a4632', 'Nunito', 'center', 800);
+  textFit(G.grade, W / 2 + 324, 164, 92, 52, '#26331f', 'Grenze Gotisch', 'center', 900);
   const rows = [
     ['✂️ Prune saves', G.stats.pruneSave, G.stats.pruneSave * 150],
     ['🌱 New species', G.stats.species, G.stats.species * 100],
@@ -1051,20 +1101,21 @@ function drawDebrief() {
     ['💧 Beds watered', G.watered, G.watered * 60],
     [`🚪 Escape grade ${G.grade}`, '', G.stats.grade],
   ];
-  rr(W / 2 - 380, 196, 760, 330, 14); ctx.fillStyle = 'rgba(239,227,194,.96)'; ctx.fill();
+  rr(W / 2 - 380, 208, 760, 330, 14); ctx.fillStyle = 'rgba(239,227,194,.96)'; ctx.fill();
   ctx.strokeStyle = '#a9853d'; ctx.lineWidth = 3; ctx.stroke();
   rows.forEach(([label, count, pts], i) => {
-    const y = 238 + i * 44;
-    text(label, W / 2 - 330, y, 25, '#2c2413', 'Patrick Hand', 'left', 400);
-    if (count !== '') text(`×${count}`, W / 2 + 120, y, 24, '#5a4632', 'Nunito', 'center', 800);
-    text(`+${fmt(pts)}`, W / 2 + 320, y, 26, '#26331f', 'Fredoka', 'right', 700);
+    const y = 248 + i * 40;
+    textFit(label, W / 2 - 330, y, 420, 25, '#2c2413', 'Patrick Hand', 'left', 400);
+    if (count !== '') textFit(`×${count}`, W / 2 + 120, y, 90, 22, '#5a4632', 'Nunito', 'center', 800);
+    textFit(`+${fmt(pts)}`, W / 2 + 320, y, 150, 26, '#26331f', 'Fredoka', 'right', 700);
   });
   ctx.strokeStyle = 'rgba(90,70,40,.5)'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(W / 2 - 330, 492); ctx.lineTo(W / 2 + 330, 492); ctx.stroke();
-  text('TOTAL', W / 2 - 330, 516, 27, '#2c2413', 'Fredoka', 'left', 700);
-  text(fmt(G.score), W / 2 + 320, 516, 34, '#26331f', 'Fredoka', 'right', 700);
+  if (G.featOpened) textFit(`🏆 FEAT OPENED — ${G.featOpened}`, W / 2 - 330, 480, 660, 21, '#7a5a1d', 'Nunito', 'left', 800);
+  ctx.beginPath(); ctx.moveTo(W / 2 - 330, 496); ctx.lineTo(W / 2 + 330, 496); ctx.stroke();
+  textFit('TOTAL', W / 2 - 330, 516, 240, 27, '#2c2413', 'Fredoka', 'left', 700);
+  textFit(fmt(G.score), W / 2 + 320, 516, 220, 34, '#26331f', 'Fredoka', 'right', 700);
   if (G.night < 6) button(W / 2 - 310, 556, 300, 60, `▶ NIGHT ${G.night + 1}`, () => startNight(G.night + 1), { fill: '#efe3c2', color: '#26331f' });
-  else shadowText('🌳 THE MOTHER TREE SLEEPS. YOU KEPT THE GATE.', W / 2, 586, 24, '#ffe9a3');
+  else shadowFit('🌳 THE MOTHER TREE SLEEPS. YOU KEPT THE GATE.', W / 2, 586, 640, 24, '#ffe9a3');
   button(W / 2 + 10, 556, 300, 60, '🗺️ WINGS', () => screen = 'map');
 }
 function drawDead() {
@@ -1086,9 +1137,9 @@ function drawDead() {
   ctx.restore();
   drawCracks(1);
   drawEdgeVines(1);
-  shadowText('IT FOUND YOU', W / 2, 104, 76, '#f7ecc8', 'Grenze Gotisch', 'center', 900);
-  shadowText(G.cause || 'It found you.', W / 2, H - 168, 27, '#ffb3a3', 'Patrick Hand', 'center', 400);
-  shadowText(`night ${G.night} · score ${fmt(G.score)} · the vines keep what they catch`, W / 2, H - 128, 21, '#cfe3c2', 'Nunito', 'center', 700);
+  shadowFit('IT FOUND YOU', W / 2, 104, W - 300, 76, '#f7ecc8', 'Grenze Gotisch', 'center', 900);
+  fitWrap(G.cause || 'It found you.', W / 2, H - 168, 820, 27, '#ffb3a3', 'Patrick Hand', 'center', 400, 1.25, true);
+  shadowFit(`night ${G.night} · score ${fmt(G.score)} · the vines keep what they catch`, W / 2, H - 128, 820, 21, '#cfe3c2', 'Nunito', 'center', 700);
   button(W / 2 - 310, H - 96, 300, 58, '↻ TRY THE NIGHT AGAIN', () => startNight(G.night), { fill: '#efe3c2', color: '#26331f' });
   button(W / 2 + 10, H - 96, 300, 58, '🗺️ WINGS', () => screen = 'map');
 }
@@ -1099,7 +1150,7 @@ function drawToast() {
   ctx.save(); ctx.globalAlpha = clamp(3.4 - toast.t, 0, 1);
   rr(W / 2 - 300, H - 176, 600, 52, 10); ctx.fillStyle = 'rgba(239,227,194,.96)'; ctx.fill();
   ctx.strokeStyle = '#a9853d'; ctx.lineWidth = 3; ctx.stroke();
-  text(toast.text, W / 2, H - 149, 24, '#26331f', 'Fredoka', 'center', 700);
+  textFit(toast.text, W / 2, H - 149, 568, 24, '#26331f', 'Fredoka', 'center', 700);
   ctx.restore();
 }
 function startNight(n) { G = newNight(n); screen = 'play'; audio(); banner(`🌙 NIGHT ${n} — ${WINGS[n - 1].name}`); }
@@ -1128,6 +1179,7 @@ function stageShot() {
     G = newNight(2); screen = 'debrief';
     G.grade = 'A'; G.score = 2040; G.watered = 3;
     G.stats = { prune: 6, pruneSave: 4, species: 1, dark: 42, scareSurvived: 2, seeds: 4, grade: 200 };
+    G.featOpened = 'It Blinked First';
   } else if (SHOT === 'dead') {
     G = newNight(3); screen = 'dead';
     G.cause = 'You kept the light on it. It kept you.';
